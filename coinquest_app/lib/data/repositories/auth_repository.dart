@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:coinquest_app/core/config/app_config.dart';
 import 'package:coinquest_app/core/storage/secure_storage.dart';
 import '../services/auth_service.dart';
 
@@ -24,6 +25,10 @@ class AuthRepository {
     required bool isJunior,
     required Map<String, dynamic> data,
   }) async {
+    if (AppConfig.useMockBackend) {
+      return _mockSignup(isJunior: isJunior, data: data);
+    }
+
     try {
       final response = isJunior
           ? await _service.signupJunior(data)
@@ -51,10 +56,15 @@ class AuthRepository {
     required String email,
     required String password,
   }) async {
+    if (AppConfig.useMockBackend) {
+      return _mockLogin(email: email, password: password);
+    }
+
     try {
       final response = await _service.login(email: email, password: password);
 
-      const role = 'junior'; // TODO: Replace with response.data['role']
+      // TODO: replace with real role once backend sends it.
+      const role = 'junior';
 
       await SecureStorage.saveSession(
         accessToken: response.data['access'],
@@ -74,6 +84,10 @@ class AuthRepository {
     required String email,
     required String pin,
   }) async {
+    if (AppConfig.useMockBackend) {
+      return _mockLoginWithPin(email: email, pin: pin);
+    }
+
     try {
       final response = await _service.loginPin(email: email, pin: pin);
 
@@ -111,5 +125,77 @@ class AuthRepository {
     }
     if (data is String && data.isNotEmpty) return data;
     return e.message ?? 'Something went wrong. Please try again.';
+  }
+
+  // ═══════════════════════════════════════════════════════
+  // MOCK / PROTOTYPE MODE — no network calls at all.
+  // Delete this whole section (and the AppConfig checks above)
+  // once the real backend is wired back in.
+  // ═══════════════════════════════════════════════════════
+
+  static const String _mockPin = '1234';
+  static const String _mockRole =
+      'junior'; // change to 'senior' to demo pro screens
+
+  Future<AuthResult> _mockSignup({
+    required bool isJunior,
+    required Map<String, dynamic> data,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 600)); // feels real
+
+    final role = isJunior ? 'junior' : 'senior';
+
+    await SecureStorage.saveSession(
+      accessToken: 'mock_access_token',
+      refreshToken: 'mock_refresh_token',
+      email: data['email'] as String,
+      role: role,
+    );
+
+    return AuthResult(success: true, role: role, parentLinked: isJunior);
+  }
+
+  Future<AuthResult> _mockLogin({
+    required String email,
+    required String password,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 600));
+
+    if (email.isEmpty || password.isEmpty) {
+      return const AuthResult(
+        success: false,
+        errorMessage: 'Please enter both email and password.',
+      );
+    }
+
+    // Any non-empty email/password "succeeds" in prototype mode.
+    await SecureStorage.saveSession(
+      accessToken: 'mock_access_token',
+      refreshToken: 'mock_refresh_token',
+      email: email,
+      role: _mockRole,
+    );
+
+    return const AuthResult(success: true, role: _mockRole);
+  }
+
+  Future<AuthResult> _mockLoginWithPin({
+    required String email,
+    required String pin,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 400));
+
+    if (pin != _mockPin) {
+      return const AuthResult(success: false, errorMessage: 'Incorrect PIN.');
+    }
+
+    await SecureStorage.saveSession(
+      accessToken: 'mock_access_token',
+      refreshToken: 'mock_refresh_token',
+      email: email,
+      role: _mockRole,
+    );
+
+    return const AuthResult(success: true, role: _mockRole);
   }
 }
