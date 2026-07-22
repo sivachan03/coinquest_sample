@@ -1,0 +1,2 @@
+module coinquest.app {
+}
